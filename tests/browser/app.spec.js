@@ -82,7 +82,7 @@ test('installed app shell reloads offline and manual calculations still work',as
   await page.evaluate(()=>navigator.serviceWorker.ready);
   await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);
   await context.setOffline(true);await page.reload();
-  await expect(page.locator('h1')).toContainText('利確ライン');
+  await expect(page.locator('h1')).toContainText('Hyperliquid 利確ROI計算機');
   await page.locator('#priceMode').selectOption('fixed');await page.locator('#entry').fill('58000');
   await page.locator('#quantity').fill('0.1');await expect(page.locator('#calculation-error')).toBeHidden();
   await expect(page.locator('#target-price')).not.toHaveText('—');
