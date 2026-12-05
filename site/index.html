@@ -33,7 +33,7 @@
       <p id="stale" class="alert" hidden>市場データの取得から60秒以上経過しています。現在価格と取引制限を確認してください。</p>
       <label class="auto-check"><input id="autoUpdate" name="autoUpdate" type="checkbox" checked>15秒ごとに自動更新（通信中は重複しません）</label>
       <div class="market-controls">
-        <div class="field"><label for="coin">銘柄（検索・選択）</label><input id="coin" name="coin" list="symbols" value="BTC" autocomplete="off" spellcheck="false"><datalist id="symbols"></datalist><small id="universe">公開API接続後に銘柄候補を表示</small></div>
+        <div class="field"><label for="coin">銘柄（検索・選択）</label><div id="coin-picker" class="coin-picker"><div class="coin-control"><input id="coin" name="coin" value="BTC" autocomplete="off" spellcheck="false" role="combobox" aria-haspopup="dialog" aria-expanded="false" aria-controls="coin-menu"><button type="button" id="coin-toggle" class="coin-toggle" aria-label="銘柄一覧を開く" aria-expanded="false" aria-controls="coin-menu"><span aria-hidden="true">▾</span></button></div><div id="coin-menu" class="coin-menu" role="dialog" aria-label="銘柄一覧" hidden><ul class="coin-list"></ul><p class="coin-empty" role="status" hidden>該当する銘柄がありません</p></div></div><small id="universe">公開API接続後に銘柄候補を表示</small></div>
         <div class="field"><label for="priceMode">エントリー価格の設定</label><select id="priceMode" name="priceMode"><option value="follow">現在のMid価格（なければMark）に自動追従（新規取引の試算）</option><option value="fixed">固定価格（保有済み・指値の試算）</option></select></div>
       </div>
       <div class="market-metrics">

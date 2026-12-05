@@ -1,11 +1,13 @@
 import { calculate, priceTick, quantityForBudget } from './calculator.js';
 import { loadMarket } from './api.js';
+import { createCoinPicker } from './coin-picker.js';
 
 const $ = id => document.getElementById(id);
 const form = $('calculator');
 const inputNames = [...form.elements].map(e => e.name).filter(Boolean);
 const storageKey = 'hyperliquid-roi-inputs-v5';
 const marketKey = 'hyperliquid-roi-market-v5';
+const favoriteKey = 'hyperliquid-roi-favorites-v1';
 const defaults = values();
 let assets = [], lastUpdate = 0, transport = '', busy = false, stopped = false, timer;
 let lastError = '', cached = false;
@@ -13,6 +15,7 @@ let persistenceEnabled = true;
 let lastResult = null;
 let manualAsset = {name:'BTC',szDecimals:5,maxLeverage:40};
 let activeCoin = 'BTC';
+let favoriteCoins = new Set(), coinPicker;
 const money = v => `${format(v, 4)} USDC`;
 function format(value, digits = 8) {
   if (value == null) return '—';
@@ -42,8 +45,7 @@ function safeWrite(key,value) {
 }
 function save() { safeWrite(storageKey,values()); }
 function populateCoins() {
-  const list = assets.length ? assets : [manualAsset];
-  $('symbols').replaceChildren(...[...list].sort((a,b)=>a.name.localeCompare(b.name)).map(a=>new Option(a.name,a.name)));
+  coinPicker?.refresh();
   $('universe').textContent=assets.length?`${assets.length}銘柄 / 標準Perps`:'公開API未取得 / 手動仕様を使用';
 }
 function updateCoin() {
@@ -52,6 +54,7 @@ function updateCoin() {
   if(asset && name!==activeCoin){setValue('priceMode','follow');activeCoin=name;}
   if(!assets.length && name)manualAsset.name=name;
   persistenceEnabled=true;applyMarket();render();save();
+  coinPicker?.refresh();
 }
 function applyMarket() {
   const a = selectedAsset();
@@ -170,6 +173,19 @@ async function refresh() {
 }
 
 try {
+  const storedFavorites=safeRead(favoriteKey);
+  if(Array.isArray(storedFavorites))favoriteCoins=new Set(storedFavorites.slice(0,5000)
+    .filter(name=>typeof name==='string' && /^[A-Z0-9._-]{1,64}$/i.test(name)).map(name=>name.toUpperCase()));
+  coinPicker=createCoinPicker({root:$('coin-picker'),input:$('coin'),toggle:$('coin-toggle'),menu:$('coin-menu'),
+    getCoins:()=>(assets.length?assets:[manualAsset]).map(asset=>asset.name),
+    isFavorite:name=>favoriteCoins.has(name.toUpperCase()),
+    onFavorite:name=> {
+      const key=name.toUpperCase();
+      if(favoriteCoins.has(key))favoriteCoins.delete(key);else favoriteCoins.add(key);
+      persistenceEnabled=true;safeWrite(favoriteKey,[...favoriteCoins]);
+    },
+    onSelect:name=>{setValue('coin',name);updateCoin();}
+  });
   const saved=safeRead(storageKey);
   if (saved && typeof saved==='object') {
     for (const key of inputNames) if (key in saved && typeof saved[key]==='string') setValue(key,saved[key]);
@@ -227,7 +243,7 @@ try {
     }
   });
   $('clear-storage').addEventListener('click',()=> {
-    try {localStorage.removeItem(storageKey);localStorage.removeItem(marketKey);persistenceEnabled=false;$('storage-note').textContent='端末の保存データを消去しました。次の入力変更から保存を再開します。';}
+    try {localStorage.removeItem(storageKey);localStorage.removeItem(marketKey);localStorage.removeItem(favoriteKey);favoriteCoins.clear();coinPicker.refresh(true);persistenceEnabled=false;$('storage-note').textContent='入力・お気に入りの保存データを消去しました。次の変更から保存を再開します。';}
     catch {$('storage-note').textContent='端末の保存領域にアクセスできません。';}
   });
   document.addEventListener('visibilitychange',()=> {

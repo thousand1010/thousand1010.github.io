@@ -1,5 +1,5 @@
-const CACHE = 'hl-roi-v5-4';
-const FILES = ['./','./index.html','./styles.css','./boot.js','./app.js','./api.js','./calculator.js',
+const CACHE = 'hl-roi-v5-5';
+const FILES = ['./','./index.html','./styles.css','./boot.js','./app.js','./coin-picker.js','./api.js','./calculator.js',
   './vendor/decimal.mjs','./manifest.webmanifest','./icon.svg','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',event=> {
   event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES)).then(()=>self.skipWaiting()));

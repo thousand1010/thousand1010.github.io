@@ -164,3 +164,67 @@ test('V4 market panel exposes nine live cards and updates the selected symbol',a
   await page.locator('#coin').fill('ETH');await expect(page.locator('#market-mark')).toHaveText('$2,000');
   await expect(page.locator('#calculation-error')).toBeHidden();
 });
+test('favorite stars preserve the selected trade and persist above other coins after reopening',async({page},info)=> {
+  const data=structuredClone(fixture);
+  for(let i=0;i<25;i++){data[0].universe.push({name:`A${String(i).padStart(2,'0')}`,szDecimals:2,maxLeverage:10});data[1].push(context('1'));}
+  await page.route('https://api.hyperliquid.xyz/info',r=>r.fulfill({json:data}));
+  await page.goto('/');await expect(page.locator('#status')).toHaveText('公開API 接続中');
+  await page.locator('#priceMode').selectOption('fixed');await page.locator('#entry').fill('59000');
+  await page.locator('#coin-toggle').click();
+  const star=page.getByRole('button',{name:'ETHのお気に入り',exact:true});
+  if(info.project.use.hasTouch)await star.tap();else await star.click();
+  await expect(star).toHaveText('★');await expect(star).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('#coin-menu')).toBeVisible();await expect(page.locator('#coin')).toHaveValue('BTC');
+  await expect(page.locator('#priceMode')).toHaveValue('fixed');await expect(page.locator('#entry')).toHaveValue('59000');
+  expect(await page.locator('#coin-menu').evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
+  await page.locator('#coin-toggle').click();await page.locator('#coin-toggle').click();
+  await expect(page.locator('.coin-choice').first()).toHaveText('ETH');
+  await expect(page.locator('.coin-choice').first()).toBeInViewport();
+  expect(await page.locator('#coin-menu').evaluate(el=>el.scrollTop)).toBe(0);
+  await page.reload();await expect(page.locator('#status')).toHaveText('公開API 接続中');await page.locator('#coin-toggle').click();
+  await expect(page.getByRole('button',{name:'ETHのお気に入り',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('.coin-choice').first()).toHaveText('ETH');
+  await page.getByRole('button',{name:'ETHを選択',exact:true}).click();
+  await expect(page.locator('#coin-menu')).toBeHidden();await expect(page.locator('#coin')).toHaveValue('ETH');
+  await expect(page.locator('#priceMode')).toHaveValue('follow');await expect(page.locator('#entry')).toHaveValue('2000');
+});
+test('favorites can be removed, searched and cleared with stored inputs',async({page})=> {
+  await mock(page);await page.goto('/');await expect(page.locator('#status')).toHaveText('公開API 接続中');
+  await page.locator('#coin-toggle').click();const star=page.getByRole('button',{name:'ETHのお気に入り',exact:true});
+  await star.click();await star.click();await expect(star).toHaveText('☆');await expect(star).toHaveAttribute('aria-pressed','false');
+  await page.locator('#coin').fill('et');await expect(page.locator('.coin-choice')).toHaveCount(1);
+  await expect(page.locator('.coin-choice')).toHaveText('ETH');await star.click();
+  await expect(page.locator('#coin')).toHaveValue('et');await expect(page.locator('#coin-menu')).toBeVisible();
+  await page.getByRole('button',{name:'ETHを選択',exact:true}).click();await expect(page.locator('#calculation-error')).toBeHidden();
+  await page.locator('#clear-storage').click();
+  expect(await page.evaluate(()=>localStorage.getItem('hyperliquid-roi-favorites-v1'))).toBeNull();
+  await page.reload();await expect(page.locator('#status')).toHaveText('公開API 接続中');await page.locator('#coin-toggle').click();
+  await expect(page.getByRole('button',{name:'ETHのお気に入り',exact:true})).toHaveText('☆');
+});
+test('coin dropdown supports keyboard selection, starring, escape and outside dismissal',async({page})=> {
+  await mock(page);await page.goto('/');await expect(page.locator('#status')).toHaveText('公開API 接続中');
+  await page.locator('#coin').focus();await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('button',{name:'BTCを選択',exact:true})).toBeFocused();
+  await page.keyboard.press('ArrowDown');await expect(page.getByRole('button',{name:'ETHを選択',exact:true})).toBeFocused();
+  await page.keyboard.press('Tab');await expect(page.getByRole('button',{name:'ETHのお気に入り',exact:true})).toBeFocused();
+  await page.keyboard.press('Space');await expect(page.getByRole('button',{name:'ETHのお気に入り',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('#coin')).toHaveValue('BTC');await page.keyboard.press('Escape');
+  await expect(page.locator('#coin-menu')).toBeHidden();await expect(page.locator('#coin')).toBeFocused();
+  await page.keyboard.press('ArrowDown');await expect(page.getByRole('button',{name:'ETHを選択',exact:true})).toBeFocused();
+  await page.keyboard.press('Enter');await expect(page.locator('#coin')).toHaveValue('ETH');await expect(page.locator('#coin-menu')).toBeHidden();
+  await page.locator('#coin').fill('NO_MATCH');await expect(page.locator('.coin-empty')).toBeVisible();
+  await page.locator('#market-title').click();await expect(page.locator('#coin-menu')).toBeHidden();
+});
+test('favorites tolerate corrupt or unavailable storage and stay inside a narrow screen',async({page})=> {
+  await page.addInitScript(()=> {
+    localStorage.setItem('hyperliquid-roi-favorites-v1','{"invalid":true}');
+    Storage.prototype.setItem=()=>{throw new Error('blocked');};
+  });
+  await mock(page);await page.setViewportSize({width:320,height:740});await page.goto('/');
+  await expect(page.locator('#status')).toHaveText('公開API 接続中');await page.locator('#coin-toggle').click();
+  const star=page.getByRole('button',{name:'ETHのお気に入り',exact:true});await star.click();
+  await expect(star).toHaveText('★');await expect(page.locator('#storage-note')).toContainText('保存が利用できません');
+  const box=await page.locator('#coin-menu').boundingBox();expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(320);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await page.getByRole('button',{name:'ETHを選択',exact:true}).click();await expect(page.locator('#calculation-error')).toBeHidden();
+});
