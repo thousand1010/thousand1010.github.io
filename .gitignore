@@ -3,3 +3,8 @@ test-results/
 playwright-report/
 research/
 artifacts/
+.env
+.env.*
+!.env.example
+.wrangler/
+dist/

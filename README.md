@@ -6,6 +6,8 @@
 
 ソース：[thousand1010/thousand1010.github.io](https://github.com/thousand1010/thousand1010.github.io)
 
+画面とは別にプログラムで使う場合は [計算SDK・HTTP APIの使い方](docs/API.md) を参照してください。JavaScriptのSDKと、Pythonなどから呼び出せる独立したAPIサーバーを用意しています。HTTP APIはGitHub Pagesとは別の実行環境で起動します。
+
 ## 使い方
 
 1. 銘柄を検索・選択します。公開市場データは15秒間隔で取得します。
@@ -56,7 +58,7 @@ CHROMIUM_EXECUTABLE="$(node --input-type=module -e 'import {chromium} from "play
 
 URLは通常 `https://<owner>.github.io/<repository>/` です。すべての静的ファイルとPWA設定は相対パスを使い、サブディレクトリ配信に対応しています。公開後はActionsのdeployment URLを確認してください。
 
-## APIとプライバシー
+## Web画面の市場APIとプライバシー
 
 - HTTPS：`POST https://api.hyperliquid.xyz/info`
 - リクエスト：`{"type":"metaAndAssetCtxs"}` のみ

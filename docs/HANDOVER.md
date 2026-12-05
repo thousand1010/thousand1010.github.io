@@ -26,6 +26,12 @@
 - 計算・通信とChrome／WebKitの操作テスト、GitHub Pagesの自動公開ワークフロー。
 - V4の確定済みFunding、予測受取の算入選択、余力割合からの数量設定、結果コピー、自動更新停止、Mid価格追従を統合。
 
+## 画面から独立した利用
+
+ユーザーの追加要望により、`site/sdk.js` にJSON向けの計算SDK、`api-service/` に認証付きの独立したHTTP APIを追加しました。双方が既存の `site/calculator.js` を再利用します。市場データを自動取得するsymbol指定と、外部通信しない手動asset指定があります。Web画面は引き続き端末内で計算し、新APIへ入力を送りません。
+
+APIは入力をメモリ内で処理し、永続化や本文ログ出力をしません。GitHub PagesへはSDKを含む `site/` だけを配信します。HTTP APIの運用には別サーバーが必要です。起動手順・OpenAPI仕様・JavaScript/Python例は [API利用ガイド](API.md) を参照してください。
+
 ## 残る実機確認
 
 iPhone実機のSafariで公開URLを開き、API接続、ホーム画面への追加、バックグラウンド復帰を確認してください。WebKitエミュレーションは実機そのものではありません。実口座にはアクセスせず、個人の割引・Funding履歴は取得しません。
