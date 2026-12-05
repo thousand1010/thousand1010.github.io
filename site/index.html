@@ -24,19 +24,35 @@
   <main>
     <div class="intro"><div><h1>Hyperliquid 利確ROI計算機 <span class="version">V4</span></h1><p>公開市場データと手動入力の取引条件から、コスト控除後の目標純利益を満たす価格・ROIを計算します。</p></div><span class="private-note">ウォレット接続不要<br>入力はこの端末だけに保存</span></div>
     <noscript><div class="alert error">JavaScriptが無効です。Safariの設定でJavaScriptを有効にして、ページを再読み込みしてください。</div></noscript>
-    <div class="connection"><div><span id="status" class="status" role="status">初期化中…</span><span id="updated">最終取得：未取得</span></div><button id="refresh" type="button" class="quiet">市場データを更新 ↻</button></div>
-    <p id="connection-error" class="alert" hidden></p>
-    <p id="stale" class="alert" hidden>市場データの取得から60秒以上経過しています。現在価格と取引制限を確認してください。</p>
+    <form id="calculator" novalidate>
+    <section id="market-panel" class="panel market-panel" aria-labelledby="market-title">
+      <div class="market-heading"><h2 id="market-title">01 / 市場データ</h2><span id="status" class="status" role="status">初期化中…</span></div>
+      <div class="market-update"><span id="updated">最終取得：未取得</span><button id="refresh" type="button" class="quiet">今すぐ更新</button></div>
+      <p id="connection-detail" class="market-detail" role="status"></p>
+      <p id="connection-error" class="alert" hidden></p>
+      <p id="stale" class="alert" hidden>市場データの取得から60秒以上経過しています。現在価格と取引制限を確認してください。</p>
+      <label class="auto-check"><input id="autoUpdate" name="autoUpdate" type="checkbox" checked>15秒ごとに自動更新（通信中は重複しません）</label>
+      <div class="market-controls">
+        <div class="field"><label for="coin">銘柄（検索・選択）</label><input id="coin" name="coin" list="symbols" value="BTC" autocomplete="off" spellcheck="false"><datalist id="symbols"></datalist><small id="universe">公開API接続後に銘柄候補を表示</small></div>
+        <div class="field"><label for="priceMode">エントリー価格の設定</label><select id="priceMode" name="priceMode"><option value="follow">現在のMid価格（なければMark）に自動追従（新規取引の試算）</option><option value="fixed">固定価格（保有済み・指値の試算）</option></select></div>
+      </div>
+      <div class="market-metrics">
+        <div class="market-metric"><span>Mark価格</span><strong id="market-mark">—</strong></div>
+        <div class="market-metric"><span>Mid価格</span><strong id="market-mid">—</strong></div>
+        <div class="market-metric"><span>Oracle価格</span><strong id="market-oracle">—</strong></div>
+        <div class="market-metric"><span>Funding / 1時間</span><strong id="market-funding">—</strong></div>
+        <div class="market-metric"><span>銘柄最大レバレッジ</span><strong id="market-max-leverage">—</strong></div>
+        <div class="market-metric"><span>数量刻み / マージン</span><strong id="market-lot">—</strong><small id="market-cross">—</small></div>
+        <div class="market-metric"><span>24h変動率</span><strong id="market-change">—</strong></div>
+        <div class="market-metric"><span>24h取引額 (USD)</span><strong id="market-volume">—</strong></div>
+        <div class="market-metric"><span>未決済建玉 (コイン)</span><strong id="market-oi">—</strong></div>
+      </div>
+
+    </section>
     <div class="workspace">
       <section class="panel inputs" aria-labelledby="input-title">
-        <div class="section-heading"><h2 id="input-title"><span>01</span> 取引の条件</h2><button type="button" id="reset" class="text-button">入力をリセット</button></div>
-        <form id="calculator" novalidate>
-          <div class="market-picker"><label for="search">銘柄を検索</label><input id="search" type="search" placeholder="BTC、ETH、SOL…" autocomplete="off"><label for="coin" class="sr-only">銘柄</label><select id="coin" name="coin"><option value="BTC">BTC — 手動仕様</option></select></div>
-          <div class="market-strip"><div><span>Mark</span><strong id="market-mark">—</strong></div><div><span>24h</span><strong id="market-change">—</strong></div><div><span>Funding / 1h</span><strong id="market-funding">—</strong></div></div>
-          <div class="field"><label for="autoUpdate">市場データの自動更新</label><select id="autoUpdate" name="autoUpdate"><option value="on">15秒ごとに更新</option><option value="off">停止（今すぐ更新は手動で実行）</option></select></div>
+        <div class="section-heading"><h2 id="input-title"><span>02</span> 取引の条件</h2><button type="button" id="reset" class="text-button">入力をリセット</button></div>
           <fieldset class="direction"><legend>エントリー方向</legend><label><input type="radio" name="side" value="long" checked><span>↗ LONG</span></label><label><input type="radio" name="side" value="short"><span>↘ SHORT</span></label></fieldset>
-          <div class="grid-fields"><div class="field"><label for="priceMode">エントリー価格モード</label><select id="priceMode" name="priceMode"><option value="follow">現在価格に自動追従</option><option value="fixed">固定（約定価格・指値の試算）</option></select></div><div class="field"><label for="referencePrice">追従する価格</label><select id="referencePrice" name="referencePrice"><option value="mid">Mid（取得できない場合はMark）</option><option value="mark">Mark</option></select></div></div>
-          <p class="hint" id="follow-source">Mid価格に自動追従します。約定価格とは異なります。</p>
           <div class="grid-fields">
             <div class="field"><label for="entry">エントリー価格 <small>USDC</small></label><input id="entry" name="entry" type="number" inputmode="decimal" min="0" step="any" value="60000"></div>
             <div class="field"><label for="quantity">ポジション数量 <small id="quantity-unit">BTC</small></label><input id="quantity" name="quantity" type="number" inputmode="decimal" min="0" step="any" value="0.001"></div>
@@ -78,11 +94,11 @@
               <div class="field"><label for="maxLeverage">銘柄の最大レバレッジ</label><input id="maxLeverage" name="maxLeverage" type="number" inputmode="numeric" min="1" max="100" step="1" value="40"></div>
             </div><p class="hint">手動仕様では建玉額別の上限を取得できません。取引画面で別途確認してください。</p>
           </div></details>
-        </form>
+      <details class="market-options"><summary>追従価格・建玉額別制限の詳細</summary><div class="field"><label for="referencePrice">追従する価格</label><select id="referencePrice" name="referencePrice"><option value="mid">Mid（取得できない場合はMark）</option><option value="mark">Mark</option></select></div><p class="hint" id="follow-source">Mid価格に自動追従します。約定価格とは異なります。</p><p class="hint" id="market-tiers">建玉額別制限：未取得</p></details>
       </section>
       <div class="result-column">
         <section class="panel results" aria-labelledby="result-title">
-          <h2 id="result-title"><span>02</span> 利確シミュレーション</h2>
+          <h2 id="result-title"><span>03</span> 利確シミュレーション</h2>
           <div id="calculation-error" class="alert error" role="alert" hidden></div>
           <div id="result-content">
             <div class="hero-result"><span>最低利確価格 <small>USDC</small></span><output id="target-price">—</output><p id="target-description">目標純利益を満たす方向へ価格を丸めます</p><div class="roe-result"><span>目標価格でのROE <small>費用前</small></span><output id="target-roe">—</output></div></div>
@@ -92,9 +108,10 @@
             <div class="copy-row"><button type="button" id="copy-result" class="quiet">計算結果をコピー</button><span id="copy-status" class="hint" role="status"></span></div>
           </div>
         </section>
-        <section class="panel margin-panel"><h2><span>03</span> 資金・市場の確認</h2><dl class="breakdown"><div><dt>エントリー建玉総額</dt><dd id="notional">—</dd></div><div><dt>エントリー時証拠金 <small>ROE分母</small></dt><dd id="entry-margin">—</dd></div><div><dt>現在の必要証拠金 <small>Mark基準</small></dt><dd id="required-margin">—</dd></div><div><dt>証拠金使用率</dt><dd id="margin-usage">—</dd></div><div><dt>利用可能資金 <small>概算</small></dt><dd id="available">—</dd></div></dl><div class="usage-track"><div id="usage-bar"></div></div><ul id="warnings" class="warnings" aria-live="polite"></ul><p class="hint">単一ポジションの概算。利用可能資金は口座資金からMark基準の証拠金・新規手数料・新規スリッページを控除。他の建玉、未実現損益、維持証拠金や出金制限は反映しません。</p><details><summary>公開市場データの詳細</summary><dl class="breakdown"><div><dt>Mid価格</dt><dd id="market-mid">—</dd></div><div><dt>Oracle価格</dt><dd id="market-oracle">—</dd></div><div><dt>24h取引高 <small>USDC</small></dt><dd id="market-volume">—</dd></div><div><dt>Open Interest <small>数量</small></dt><dd id="market-oi">—</dd></div><div><dt>クロスマージン</dt><dd id="market-cross">未確認</dd></div></dl><p class="hint" id="market-tiers">建玉額別制限：未取得</p></details></section>
+        <section class="panel margin-panel"><h2><span>04</span> 資金の確認</h2><dl class="breakdown"><div><dt>エントリー建玉総額</dt><dd id="notional">—</dd></div><div><dt>エントリー時証拠金 <small>ROE分母</small></dt><dd id="entry-margin">—</dd></div><div><dt>現在の必要証拠金 <small>Mark基準</small></dt><dd id="required-margin">—</dd></div><div><dt>証拠金使用率</dt><dd id="margin-usage">—</dd></div><div><dt>利用可能資金 <small>概算</small></dt><dd id="available">—</dd></div></dl><div class="usage-track"><div id="usage-bar"></div></div><ul id="warnings" class="warnings" aria-live="polite"></ul><p class="hint">単一ポジションの概算。利用可能資金は口座資金からMark基準の証拠金・新規手数料・新規スリッページを控除。他の建玉、未実現損益、維持証拠金や出金制限は反映しません。</p></section>
       </div>
     </div>
+    </form>
     <footer><p>Hyperliquid公式とは独立した計算ツールです。実際の約定・Funding・ROE表示とは差が生じます。価格到達時の約定や利益を保証するものではありません。</p><p>標準Perps・単一ポジション専用。HIP-3・現物・Portfolio Margin・清算価格は対象外。</p><nav><a href="https://hyperliquid.gitbook.io/hyperliquid-docs/trading/fees" target="_blank" rel="noopener noreferrer">手数料仕様 ↗</a><a href="https://hyperliquid.gitbook.io/hyperliquid-docs/trading/funding" target="_blank" rel="noopener noreferrer">Funding仕様 ↗</a><button id="clear-storage" type="button" class="text-button">端末の保存データを消去</button></nav><p id="storage-note" class="hint" role="status"></p><p class="hint">iPhone：Safariの共有メニュー →「ホーム画面に追加」でアプリとして起動できます。オフラインでも手動計算できます。</p></footer>
   </main>
 </body>

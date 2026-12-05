@@ -6,12 +6,13 @@ const form = $('calculator');
 const inputNames = [...form.elements].map(e => e.name).filter(Boolean);
 const storageKey = 'hyperliquid-roi-inputs-v5';
 const marketKey = 'hyperliquid-roi-market-v5';
-const defaults = Object.fromEntries(new FormData(form));
+const defaults = values();
 let assets = [], lastUpdate = 0, transport = '', busy = false, stopped = false, timer;
 let lastError = '', cached = false;
 let persistenceEnabled = true;
 let lastResult = null;
 let manualAsset = {name:'BTC',szDecimals:5,maxLeverage:40};
+let activeCoin = 'BTC';
 const money = v => `${format(v, 4)} USDC`;
 function format(value, digits = 8) {
   if (value == null) return '—';
@@ -21,11 +22,14 @@ function format(value, digits = 8) {
   return number.toLocaleString('en-US', {maximumFractionDigits:digits});
 }
 const percent = (value,digits=4) => `${format(value,digits)}%`;
-function setValue(name,value) { form.elements.namedItem(name).value = String(value); }
-function values() { return Object.fromEntries(new FormData(form)); }
-function selectedAsset() { return assets.find(a => a.name === $('coin').value); }
+function setValue(name,value) {
+  const field=form.elements.namedItem(name);
+  if(field.type==='checkbox')field.checked=value==='on';else field.value=String(value);
+}
+function values() { return {...Object.fromEntries(new FormData(form)),autoUpdate:$('autoUpdate').checked?'on':'off'}; }
+function selectedAsset() { return assets.find(a => a.name.toUpperCase() === $('coin').value.trim().toUpperCase()); }
 function inputAsset(input = values()) { return selectedAsset() ?? {...manualAsset,szDecimals:Number(input.szDecimals),maxLeverage:Number(input.maxLeverage)}; }
-function automatic() { return $('autoUpdate').value === 'on'; }
+function automatic() { return $('autoUpdate').checked; }
 function scheduleRefresh() {
   clearTimeout(timer);
   if (automatic() && !stopped && !document.hidden) timer=setTimeout(refresh,15000);
@@ -38,12 +42,16 @@ function safeWrite(key,value) {
 }
 function save() { safeWrite(storageKey,values()); }
 function populateCoins() {
-  const selected = $('coin').value || manualAsset.name;
-  const search = $('search').value.trim().toUpperCase();
   const list = assets.length ? assets : [manualAsset];
-  const visible = list.filter(a => a.name.toUpperCase().includes(search) || a.name === selected);
-  $('coin').replaceChildren(...visible.map(a => new Option(`${a.name}${!assets.length ? ' — 手動仕様' : (a.onlyIsolated || ['strictIsolated','noCross'].includes(a.marginMode)) ? ' — Isolatedのみ' : ''}`,a.name)));
-  if (visible.some(a => a.name === selected)) $('coin').value = selected;
+  $('symbols').replaceChildren(...[...list].sort((a,b)=>a.name.localeCompare(b.name)).map(a=>new Option(a.name,a.name)));
+  $('universe').textContent=assets.length?`${assets.length}銘柄 / 標準Perps`:'公開API未取得 / 手動仕様を使用';
+}
+function updateCoin() {
+  const asset=selectedAsset();
+  const name=asset?.name ?? $('coin').value.trim().toUpperCase();
+  if(asset && name!==activeCoin){setValue('priceMode','follow');activeCoin=name;}
+  if(!assets.length && name)manualAsset.name=name;
+  persistenceEnabled=true;applyMarket();render();save();
 }
 function applyMarket() {
   const a = selectedAsset();
@@ -55,23 +63,29 @@ function applyMarket() {
 }
 function renderMarket() {
   const a = selectedAsset();
-  const unit = a?.name ?? manualAsset.name;
+  const unit = a?.name ?? ($('coin').value.trim().toUpperCase() || manualAsset.name);
   $('quantity-unit').textContent = unit;
-  $('market-mark').textContent = a ? format(a.mark) : '手動';
-  $('market-funding').textContent = a ? percent(Number(a.funding)*100,6) : '手動';
+  $('market-mark').textContent = a ? `$${format(a.mark)}` : '—';
+  const funding=a?Number(a.funding)*100:null;
+  $('market-funding').textContent = funding==null?'—':`${funding>0?'+':''}${funding.toFixed(6)}%`;
   const change = a ? (Number(a.mark)/Number(a.prevDay)-1)*100 : null;
-  $('market-change').textContent = change == null ? '—' : `${change>=0?'+':''}${percent(change)}`;
-  $('market-change').className = change == null ? '' : change >= 0 ? 'positive' : 'negative';
-  for (const [id,key] of [['market-mid','mid'],['market-oracle','oracle'],['market-volume','volume'],['market-oi','openInterest']]) {
-    $(id).textContent = a ? format(a[key]) : '—';
-  }
-  $('market-cross').textContent = a ? ((a.onlyIsolated || ['strictIsolated','noCross'].includes(a.marginMode)) ? '非対応' : '対応') : '手動・未確認';
+  $('market-change').textContent = change == null ? '—' : `${change>0?'+':''}${change.toFixed(2)}%`;
+  $('market-mid').textContent=a?.mid==null?'—':`$${format(a.mid)}`;
+  $('market-oracle').textContent=a?`$${format(a.oracle)}`:'—';
+  $('market-volume').textContent=a?format(a.volume,0):'—';
+  $('market-oi').textContent=a?format(a.openInterest,3):'—';
+  $('market-max-leverage').textContent=a?`${a.maxLeverage}x`:'—';
+  $('market-lot').textContent=a?format(10**(-a.szDecimals),10):'—';
+  $('market-cross').textContent = a ? ((a.onlyIsolated || ['strictIsolated','noCross'].includes(a.marginMode)) ? 'クロス非対応' : 'クロス対応（メタ情報）') : '—';
   $('market-tiers').textContent = a ? '建玉額別の上限：' + a.marginTiers.map(t=>`${format(t.lowerBound,0)} USDC以上 → ${t.maxLeverage}倍`).join(' / ') : '建玉額別制限：未取得';
   let tick = '—';
   try { tick = format(priceTick($('entry').value,Number($('szDecimals').value))); } catch {}
   $('asset-rules').textContent = `${a ? 'API仕様' : '手動仕様'} · 数量は小数${$('szDecimals').value}桁 · 入力価格付近の価格刻み ${tick} · 銘柄上限 ${$('maxLeverage').value}倍`;
   for (const key of ['mark','oracle','szDecimals','maxLeverage']) $(key).readOnly = !!a;
   $('entry').readOnly = $('priceMode').value === 'follow';
+  $('priceMode').options[0].textContent=$('referencePrice').value==='mid'
+    ? '現在のMid価格（なければMark）に自動追従（新規取引の試算）'
+    : '現在のMark価格に自動追従（新規取引の試算）';
   const followsMid = a?.mid != null && $('referencePrice').value === 'mid';
   $('follow-source').textContent = $('priceMode').value === 'fixed'
     ? '固定価格で新規約定したと仮定します。新規スリッページは加算しません。'
@@ -91,6 +105,7 @@ function render() {
   renderMarket();
   try {
     const input = values();
+    if(assets.length && !selectedAsset())throw new Error('銘柄候補から有効な標準Perpsを選択してください。');
     if (!Number.isInteger(Number(input.szDecimals)) || Number(input.szDecimals)<0 || Number(input.szDecimals)>6 ||
       !Number.isInteger(Number(input.maxLeverage)) || Number(input.maxLeverage)<1 || Number(input.maxLeverage)>100) {
       throw new Error('手動仕様の数量小数桁数は0〜6、最大レバレッジは1〜100の整数で指定してください。');
@@ -126,27 +141,24 @@ function renderStatus() {
   const stale = lastUpdate && Date.now()-lastUpdate>60000;
   $('stale').hidden = !stale;
   $('status').className = `status${lastUpdate && !stale && !lastError && !cached ? ' live' : ''}`;
-  if (!busy) $('status').textContent = lastError ? '接続失敗 · 手動計算可能' : cached ? `保存済みデータ · ${automatic() ? '再接続中' : '自動更新停止'}` : lastUpdate ? `${transport} ${stale ? '更新待ち' : '接続中'}${automatic() ? '' : ' · 自動更新停止'}` : '手動計算モード';
-  $('updated').textContent = lastUpdate ? `最終取得：${new Date(lastUpdate).toLocaleTimeString('ja-JP')} (${new Date(lastUpdate).toLocaleDateString('ja-JP')})` : '最終取得：未取得';
+  if (!busy) $('status').textContent = lastError ? '接続失敗 · 手動計算可能' : cached ? `保存済みデータ · ${automatic() ? '再接続中' : '自動更新停止'}` : lastUpdate ? `${stale ? 'データが古い / 更新待ち' : '公開API 接続中'}${automatic() ? '' : ' · 自動更新停止'}` : '手動計算モード';
+  $('updated').textContent = lastUpdate ? `最終取得：${new Date(lastUpdate).toLocaleString('ja-JP')}` : '最終取得：未取得';
+  if(!busy)$('connection-detail').textContent=lastUpdate?`${cached?'前回取得分':`取得成功: ${transport}`} / 公開データのみ`:'';
   $('connection-error').textContent = lastError ? `${lastError} ${automatic() ? '自動更新中は15秒後に再試行します。' : '今すぐ更新で再試行できます。'}固定価格・手動Fundingで計算を継続できます。` : '';
   $('connection-error').hidden = !lastError;
 }
 async function refresh() {
   if (busy || stopped) return;
   busy = true; $('refresh').disabled = true;
-  $('status').textContent = 'HTTPS 接続中…';
+  $('status').textContent = '取得中…';
+  $('connection-detail').textContent='HTTPS で取得中…';
   try {
-    const result = await loadMarket({onFallback:message => { $('status').textContent='WebSocketで再接続中…'; $('connection-error').textContent=message; $('connection-error').hidden=false; }});
+    const result = await loadMarket({onFallback:message => { $('connection-detail').textContent='WebSocketで再試行中…'; $('connection-error').textContent=message; $('connection-error').hidden=false; }});
     assets = result.assets; transport = result.transport; lastUpdate = Date.now(); lastError = ''; cached=false;
     safeWrite(marketKey,{assets,lastUpdate,transport});
-    const oldCoin = $('coin').value;
     populateCoins();
-    if (!assets.some(a=>a.name===oldCoin)) {
-      $('coin').value = assets.some(a=>a.name==='BTC') ? 'BTC' : assets[0].name;
-      // A fixed entry price must never silently be assigned to another coin.
-      setValue('priceMode','follow');
-      $('storage-note').textContent = `${oldCoin}は現在の銘柄一覧にありません。銘柄と入力条件を確認してください。`;
-    }
+    const selected=selectedAsset();
+    if(selected){setValue('coin',selected.name);activeCoin=selected.name;}
     applyMarket(); save();
   } catch (error) {
     lastError = error.message;
@@ -161,7 +173,7 @@ try {
   const saved=safeRead(storageKey);
   if (saved && typeof saved==='object') {
     for (const key of inputNames) if (key in saved && typeof saved[key]==='string') setValue(key,saved[key]);
-    if (saved.coin) {manualAsset.name=saved.coin;$('coin').replaceChildren(new Option(saved.coin,saved.coin));}
+    if (saved.coin) {manualAsset.name=saved.coin;activeCoin=saved.coin;setValue('coin',saved.coin);}
   }
   const market=safeRead(marketKey);
   // Saved market data remains visibly dated; it is never labelled as live.
@@ -171,8 +183,7 @@ try {
   }
   populateCoins();applyMarket();renderStatus();render();
   form.addEventListener('input',event=> {
-    if (event.target.id==='search') {populateCoins();return;}
-    if (event.target.id==='coin') return;
+    if (event.target.id==='coin') {updateCoin();return;}
     persistenceEnabled=true;
     if (['priceMode','fundingSource','referencePrice'].includes(event.target.id)) applyMarket();
     if (event.target.id==='autoUpdate') {
@@ -184,9 +195,8 @@ try {
     render();save();
   });
   $('coin').addEventListener('change',()=> {
-    persistenceEnabled=true;
-    $('search').value='';
-    setValue('priceMode','follow');applyMarket();populateCoins();render();save();
+    const asset=selectedAsset();if(asset)setValue('coin',asset.name);
+    updateCoin();
   });
   form.addEventListener('submit',e=>e.preventDefault());
   $('refresh').addEventListener('click',()=>{clearTimeout(timer);refresh();});
@@ -194,7 +204,7 @@ try {
     persistenceEnabled=true;
     const coin=$('coin').value;
     for (const [key,val] of Object.entries(defaults)) if(key!=='coin')setValue(key,val);
-    $('coin').value=coin;$('search').value='';populateCoins();applyMarket();render();save();
+    $('coin').value=coin;populateCoins();applyMarket();render();save();
     scheduleRefresh();renderStatus();
   });
   document.querySelectorAll('[data-budget]').forEach(button=>button.addEventListener('click',()=> {

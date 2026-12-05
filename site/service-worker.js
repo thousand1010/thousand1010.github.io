@@ -1,4 +1,4 @@
-const CACHE = 'hl-roi-v5-3';
+const CACHE = 'hl-roi-v5-4';
 const FILES = ['./','./index.html','./styles.css','./boot.js','./app.js','./api.js','./calculator.js',
   './vendor/decimal.mjs','./manifest.webmanifest','./icon.svg','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',event=> {

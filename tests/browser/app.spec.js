@@ -7,17 +7,17 @@ async function mock(page) {
 test('live data, calculations, fixed price, coin selection, quantity, restore, privacy',async({page})=> {
   await mock(page); const errors=[];page.on('pageerror',e=>errors.push(e.message));
   const requests=[];page.on('request',req=>{if(req.url().includes('api.hyperliquid.xyz'))requests.push(req);});
-  await page.goto('/'); await expect(page.locator('#status')).toHaveText('HTTPS 接続中');
+  await page.goto('/'); await expect(page.locator('#status')).toHaveText('公開API 接続中');
   await expect(page.locator('#target-price')).not.toHaveText('—');
   await page.locator('#priceMode').selectOption('fixed');await page.locator('#entry').fill('59000');
   await page.locator('#quantity').fill('0.02'); await page.locator('#account').fill('1500');
-  await page.locator('#refresh').click();await expect(page.locator('#status')).toHaveText('HTTPS 接続中');
+  await page.locator('#refresh').click();await expect(page.locator('#status')).toHaveText('公開API 接続中');
   await expect(page.locator('#entry')).toHaveValue('59000');
   await expect(page.locator('#quantity')).toHaveValue('0.02');
   await expect(page.locator('#current-roe')).toHaveClass(/positive/);
-  await page.reload();await expect(page.locator('#status')).toHaveText('HTTPS 接続中');
+  await page.reload();await expect(page.locator('#status')).toHaveText('公開API 接続中');
   await expect(page.locator('#entry')).toHaveValue('59000');await expect(page.locator('#account')).toHaveValue('1500');
-  await page.locator('#search').fill('ETH'); await page.locator('#coin').selectOption('ETH');
+  await page.locator('#coin').fill('ETH'); await page.locator('#coin').press('Tab');
   await expect(page.locator('#entry')).toHaveValue('2000');await expect(page.locator('#priceMode')).toHaveValue('follow');
   await page.locator('input[value="short"]').check();await expect(page.locator('#target-price')).toContainText('1,');
   await page.locator('#quantity').fill('999999');await expect(page.locator('#warnings')).toContainText('証拠金不足');
@@ -45,22 +45,23 @@ test('WebSocket fallback, stale data warning and refresh recovery',async({page})
     close(){}
   };},fixture);
   await page.route('https://api.hyperliquid.xyz/info',r=>r.abort());await page.goto('/');
-  await expect(page.locator('#status')).toHaveText('WebSocket 接続中');
+  await expect(page.locator('#status')).toHaveText('公開API 接続中');
+  await expect(page.locator('#connection-detail')).toContainText('WebSocket');
   await page.clock.install();await page.clock.fastForward(65000);
   // While a new fetch is failing, the last successful market data must be dated.
   await page.unroute('https://api.hyperliquid.xyz/info');await mock(page);
-  await page.locator('#refresh').click();await expect(page.locator('#status')).toHaveText('HTTPS 接続中');
+  await page.locator('#refresh').click();await expect(page.locator('#status')).toHaveText('公開API 接続中');
   await expect(page.locator('#stale')).toBeHidden();
 });
 test('saved stale data is dated, no storage is tolerated, narrow layout stays within screen',async({page})=> {
   await page.addInitScript(()=>{Storage.prototype.setItem=()=>{throw new Error('blocked');};});await mock(page);
   await page.setViewportSize({width:320,height:740});await page.goto('/');
-  await expect(page.locator('#status')).toHaveText('HTTPS 接続中');await expect(page.locator('#storage-note')).toContainText('保存が利用できません');
+  await expect(page.locator('#status')).toHaveText('公開API 接続中');await expect(page.locator('#storage-note')).toContainText('保存が利用できません');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await page.locator('#quantity').fill('1');await expect(page.locator('#calculation-error')).toBeHidden();
 });
 test('cached old market data is never presented as fresh',async({page})=> {
-  await mock(page);await page.goto('/');await expect(page.locator('#status')).toHaveText('HTTPS 接続中');
+  await mock(page);await page.goto('/');await expect(page.locator('#status')).toHaveText('公開API 接続中');
   await page.evaluate(()=>{const k='hyperliquid-roi-market-v5';const m=JSON.parse(localStorage.getItem(k));m.lastUpdate=Date.now()-120000;localStorage.setItem(k,JSON.stringify(m));});
   await page.route('https://api.hyperliquid.xyz/info',r=>r.abort());
   await page.addInitScript(()=>{window.WebSocket=class{constructor(){setTimeout(()=>this.onerror?.(),0);}close(){}};});
@@ -68,9 +69,9 @@ test('cached old market data is never presented as fresh',async({page})=> {
   await expect(page.locator('#stale')).toBeVisible();await expect(page.locator('#warnings')).toContainText('古い市場データ');
 });
 test('clearing saved data persists through background refresh until an input changes',async({page})=> {
-  await mock(page);await page.goto('/');await expect(page.locator('#status')).toHaveText('HTTPS 接続中');
+  await mock(page);await page.goto('/');await expect(page.locator('#status')).toHaveText('公開API 接続中');
   await page.locator('#clear-storage').click();await page.locator('#refresh').click();
-  await expect(page.locator('#status')).toHaveText('HTTPS 接続中');
+  await expect(page.locator('#status')).toHaveText('公開API 接続中');
   expect(await page.evaluate(()=>localStorage.getItem('hyperliquid-roi-inputs-v5'))).toBeNull();
   expect(await page.evaluate(()=>localStorage.getItem('hyperliquid-roi-market-v5'))).toBeNull();
   await page.locator('#quantity').fill('0.02');expect(await page.evaluate(()=>localStorage.getItem('hyperliquid-roi-inputs-v5'))).not.toBeNull();
@@ -78,7 +79,7 @@ test('clearing saved data persists through background refresh until an input cha
 test.describe('PWA',()=> {
 test.use({serviceWorkers:'allow'});
 test('installed app shell reloads offline and manual calculations still work',async({page,context})=> {
-  await mock(page);await page.goto('/');await expect(page.locator('#status')).toHaveText('HTTPS 接続中');
+  await mock(page);await page.goto('/');await expect(page.locator('#status')).toHaveText('公開API 接続中');
   await page.evaluate(()=>navigator.serviceWorker.ready);
   await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);
   await context.setOffline(true);await page.reload();
@@ -97,8 +98,8 @@ test('module load failure leaves an actionable error instead of an initializatio
 test('V4 Mid following, Mark alternative, fixed price and explicit budget buttons',async({page})=> {
   const data=structuredClone(fixture);data[1][0].midPx='60010';
   await page.route('https://api.hyperliquid.xyz/info',r=>r.fulfill({json:data}));await page.goto('/');
-  await expect(page.locator('#status')).toHaveText('HTTPS 接続中');await expect(page.locator('#entry')).toHaveValue('60010');
-  await page.locator('#referencePrice').selectOption('mark');await expect(page.locator('#entry')).toHaveValue('60000');
+  await expect(page.locator('#status')).toHaveText('公開API 接続中');await expect(page.locator('#entry')).toHaveValue('60010');
+  await page.locator('.market-options summary').click();await page.locator('#referencePrice').selectOption('mark');await expect(page.locator('#entry')).toHaveValue('60000');
   await page.locator('#priceMode').selectOption('fixed');await page.locator('#entry').fill('59000');
   await page.locator('#referencePrice').selectOption('mid');await expect(page.locator('#entry')).toHaveValue('59000');
   await page.locator('#priceMode').selectOption('follow');await expect(page.locator('#entry')).toHaveValue('60010');
@@ -113,7 +114,7 @@ test('V4 Mid following, Mark alternative, fixed price and explicit budget button
 });
 test('V4 confirmed funding, conservative forecast receipts and copy result',async({page})=> {
   await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copiedResult=text;}}}));
-  await mock(page);await page.goto('/');await expect(page.locator('#status')).toHaveText('HTTPS 接続中');
+  await mock(page);await page.goto('/');await expect(page.locator('#status')).toHaveText('公開API 接続中');
   await page.locator('#quantity').fill('0.01');await page.locator('input[value="short"]').check();await page.locator('#cost-settings summary').click();
   await page.locator('#fundingSource').selectOption('manual');await page.locator('#fundingRate').fill('0.01');
   await page.locator('#fundingCount').fill('10');await page.locator('#confirmedFunding').fill('-2');
@@ -129,14 +130,37 @@ test('V4 confirmed funding, conservative forecast receipts and copy result',asyn
 test('V4 automatic update pause survives reload and background events, manual refresh stays available',async({page})=> {
   let requests=0;await page.clock.install();
   await page.route('https://api.hyperliquid.xyz/info',r=>{requests++;return r.fulfill({json:fixture});});
-  await page.goto('/');await expect(page.locator('#status')).toHaveText('HTTPS 接続中');
-  await page.locator('#autoUpdate').selectOption('off');const before=requests;
+  await page.goto('/');await expect(page.locator('#status')).toHaveText('公開API 接続中');
+  await page.locator('#autoUpdate').uncheck();const before=requests;
   await page.clock.fastForward(45000);
   await page.evaluate(()=>{window.dispatchEvent(new Event('online'));document.dispatchEvent(new Event('visibilitychange'));});
-  expect(requests).toBe(before);await page.reload();await expect(page.locator('#autoUpdate')).toHaveValue('off');
+  expect(requests).toBe(before);await page.reload();await expect(page.locator('#autoUpdate')).not.toBeChecked();
   await expect(page.locator('#status')).toContainText('自動更新停止');expect(requests).toBe(before);
   await page.locator('#refresh').click();await expect.poll(()=>requests).toBe(before+1);
   await expect(page.locator('#status')).toContainText('自動更新停止');await page.clock.fastForward(16000);expect(requests).toBe(before+1);
-  await page.locator('#autoUpdate').selectOption('on');await expect.poll(()=>requests).toBe(before+2);
-  await expect(page.locator('#status')).toHaveText('HTTPS 接続中');
+  await page.locator('#autoUpdate').check();await expect.poll(()=>requests).toBe(before+2);
+  await expect(page.locator('#status')).toHaveText('公開API 接続中');
+});
+test('V4 market panel exposes nine live cards and updates the selected symbol',async({page})=> {
+  const data=structuredClone(fixture);
+  data[0].universe.push({name:'ZEC',szDecimals:2,maxLeverage:10});
+  data[1].push({markPx:'752.22',midPx:'752.795',oraclePx:'752.6974',funding:'-0.00000298',prevDayPx:'922.75',dayNtlVlm:'1208666128',openInterest:'283716.4'});
+  await page.route('https://api.hyperliquid.xyz/info',r=>r.fulfill({json:data}));await page.goto('/');
+  await expect(page.locator('#status')).toHaveText('公開API 接続中');
+  await expect(page.locator('#market-title')).toHaveText('01 / 市場データ');
+  await expect(page.locator('#market-panel .market-metric')).toHaveCount(9);
+  await expect(page.locator('#universe')).toHaveText('3銘柄 / 標準Perps');
+  await expect(page.locator('#connection-detail')).toHaveText('取得成功: HTTPS / 公開データのみ');
+  await page.locator('#coin').fill('zec');await page.locator('#coin').press('Tab');
+  await expect(page.locator('#coin')).toHaveValue('ZEC');
+  const expected={'market-mark':'$752.22','market-mid':'$752.795','market-oracle':'$752.6974','market-funding':'-0.000298%','market-max-leverage':'10x','market-lot':'0.01','market-cross':'クロス対応（メタ情報）','market-change':'-18.48%','market-volume':'1,208,666,128','market-oi':'283,716.4'};
+  for(const [id,text] of Object.entries(expected))await expect(page.locator(`#${id}`)).toHaveText(text);
+  await expect(page.locator('#entry')).toHaveValue('752.795');
+  const columns=await page.locator('.market-metrics').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);
+  expect(columns).toBe(page.viewportSize().width<=550?2:3);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await page.locator('#coin').fill('NOT_A_COIN');await expect(page.locator('#calculation-error')).toContainText('有効な標準Perps');
+  await expect(page.locator('#market-mark')).toHaveText('—');await expect(page.locator('#result-content')).toBeHidden();
+  await page.locator('#coin').fill('ETH');await expect(page.locator('#market-mark')).toHaveText('$2,000');
+  await expect(page.locator('#calculation-error')).toBeHidden();
 });
