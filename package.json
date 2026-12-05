@@ -1,0 +1,15 @@
+{
+  "name": "hyperliquid-roi",
+  "version": "5.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/calculator.test.js tests/api.test.js",
+    "test:browser": "playwright test",
+    "serve": "python3 -m http.server 3000 --bind 0.0.0.0 --directory site"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.57.0",
+    "decimal.js": "^10.6.0"
+  }
+}

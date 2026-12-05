@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101a20">
+  <meta name="description" content="Hyperliquidの手数料・Funding・スリッページを含めて最低利確価格とROEを計算。公開市場データのみ利用します。">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://api.hyperliquid.xyz wss://api.hyperliquid.xyz; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <title>Hyperliquid ROI Calculator</title>
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./boot.js" defer></script>
+  <script src="./app.js" type="module"></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="./" aria-label="Hyperliquid ROI Calculator ホーム"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M3 23c7 0 6-15 14-15s5 24 14 24c4 0 6-7 6-14"/></svg><span>Hyperliquid <b>ROI Calculator</b></span></a>
+    <span class="tag">標準 Perps · USDC · Cross</span>
+  </header>
+  <main>
+    <div class="intro"><div><p class="eyebrow">PLAN YOUR EXIT</p><h1>コストの先の、利確ライン。</h1><p>手数料・Fundingを含めて、必要な価格と利益を見通す。</p></div><span class="private-note">ウォレット接続不要<br>入力はこの端末だけに保存</span></div>
+    <noscript><div class="alert error">JavaScriptが無効です。Safariの設定でJavaScriptを有効にして、ページを再読み込みしてください。</div></noscript>
+    <div class="connection"><div><span id="status" class="status" role="status">初期化中…</span><span id="updated">最終取得：未取得</span></div><button id="refresh" type="button" class="quiet">市場データを更新 ↻</button></div>
+    <p id="connection-error" class="alert" hidden></p>
+    <p id="stale" class="alert" hidden>市場データの取得から60秒以上経過しています。現在価格と取引制限を確認してください。</p>
+    <div class="workspace">
+      <section class="panel inputs" aria-labelledby="input-title">
+        <div class="section-heading"><h2 id="input-title"><span>01</span> 取引の条件</h2><button type="button" id="reset" class="text-button">入力をリセット</button></div>
+        <form id="calculator" novalidate>
+          <div class="market-picker"><label for="search">銘柄を検索</label><input id="search" type="search" placeholder="BTC、ETH、SOL…" autocomplete="off"><label for="coin" class="sr-only">銘柄</label><select id="coin" name="coin"><option value="BTC">BTC — 手動仕様</option></select></div>
+          <div class="market-strip"><div><span>Mark</span><strong id="market-mark">—</strong></div><div><span>24h</span><strong id="market-change">—</strong></div><div><span>Funding / 1h</span><strong id="market-funding">—</strong></div></div>
+          <div class="field"><label for="autoUpdate">市場データの自動更新</label><select id="autoUpdate" name="autoUpdate"><option value="on">15秒ごとに更新</option><option value="off">停止（今すぐ更新は手動で実行）</option></select></div>
+          <fieldset class="direction"><legend>エントリー方向</legend><label><input type="radio" name="side" value="long" checked><span>↗ LONG</span></label><label><input type="radio" name="side" value="short"><span>↘ SHORT</span></label></fieldset>
+          <div class="grid-fields"><div class="field"><label for="priceMode">エントリー価格モード</label><select id="priceMode" name="priceMode"><option value="follow">現在価格に自動追従</option><option value="fixed">固定（約定価格・指値の試算）</option></select></div><div class="field"><label for="referencePrice">追従する価格</label><select id="referencePrice" name="referencePrice"><option value="mid">Mid（取得できない場合はMark）</option><option value="mark">Mark</option></select></div></div>
+          <p class="hint" id="follow-source">Mid価格に自動追従します。約定価格とは異なります。</p>
+          <div class="grid-fields">
+            <div class="field"><label for="entry">エントリー価格 <small>USDC</small></label><input id="entry" name="entry" type="number" inputmode="decimal" min="0" step="any" value="60000"></div>
+            <div class="field"><label for="quantity">ポジション数量 <small id="quantity-unit">BTC</small></label><input id="quantity" name="quantity" type="number" inputmode="decimal" min="0" step="any" value="0.001"></div>
+            <div class="field"><label for="account">口座資金 <small>USDC</small></label><input id="account" name="account" type="number" inputmode="decimal" min="0" step="any" value="60"></div>
+            <div class="field"><label for="leverage">レバレッジ <small>倍</small></label><input id="leverage" name="leverage" type="number" inputmode="numeric" min="1" max="100" step="1" value="10"></div>
+          </div>
+          <div class="budget-buttons" role="group" aria-label="余力から数量を設定"><button type="button" data-budget="0.5" class="quiet">余力50%</button><button type="button" data-budget="0.75" class="quiet">75%</button><button type="button" data-budget="0.9" class="quiet">90%</button><button type="button" data-budget="1" class="quiet">理論上限</button></div>
+          <p id="budget-note" class="hint" role="status">ボタンを押したときだけ数量を設定。新規手数料・スリッページ・数量刻み・レバレッジ階層を考慮した概算です。</p>
+          <p class="hint" id="asset-rules">銘柄仕様は未取得です。手動設定を確認してください。</p>
+          <div class="grid-fields">
+            <div class="field"><label for="entryOrder">エントリー方法</label><select id="entryOrder" name="entryOrder"><option value="market">成行 · Taker</option><option value="limit">通常指値 · Taker想定</option><option value="maker">Post-only指値 · Maker</option></select></div>
+            <div class="field"><label for="exitOrder">利確方法</label><select id="exitOrder" name="exitOrder"><option value="market">成行 · Taker</option><option value="limit">通常指値 · Taker想定</option><option value="maker">Post-only指値 · Maker</option></select></div>
+          </div>
+          <div class="target-input field"><label for="target">最低目標純利益 <small>USDC</small></label><input id="target" name="target" type="number" inputmode="decimal" min="0" step="any" value="0.01"><p class="hint">すべての想定コストを差し引いた後に残したい金額。</p></div>
+          <a class="mobile-jump" href="#result-title">利確シミュレーションを見る ↓</a>
+          <details id="cost-settings"><summary>Funding・手数料・スリッページ</summary><div class="details-body">
+            <div class="grid-fields">
+              <div class="field"><label for="fundingSource">Fundingの設定</label><select id="fundingSource" name="fundingSource"><option value="live">公開APIに追従</option><option value="manual">手動入力</option></select></div>
+              <div class="field"><label for="fundingRate">Funding / 1h <small>%</small></label><input id="fundingRate" name="fundingRate" type="number" inputmode="decimal" step="any" value="0.00125"></div>
+              <div class="field"><label for="fundingCount">想定Funding決済回数 <small>回</small></label><input id="fundingCount" name="fundingCount" type="number" inputmode="numeric" min="0" step="1" value="0"></div>
+              <div class="field"><label for="confirmedFunding">確定済みFunding <small>USDC</small></label><input id="confirmedFunding" name="confirmedFunding" type="number" inputmode="decimal" step="any" value="0"></div>
+              <div class="field"><label for="fundingCredit">予測Fundingの受取</label><select id="fundingCredit" name="fundingCredit"><option value="exclude">利益に含めない（保守的）</option><option value="include">利益に含める</option></select></div>
+              <div class="field"><label for="otherCosts">その他コスト <small>USDC</small></label><input id="otherCosts" name="otherCosts" type="number" inputmode="decimal" min="0" step="any" value="0"></div>
+              <div class="field"><label for="makerFee">Maker手数料 <small>%</small></label><input id="makerFee" name="makerFee" type="number" inputmode="decimal" step="any" value="0.015"></div>
+              <div class="field"><label for="takerFee">Taker手数料 <small>%</small></label><input id="takerFee" name="takerFee" type="number" inputmode="decimal" step="any" value="0.045"></div>
+              <div class="field"><label for="entrySlip">新規成行スリッページ <small>%</small></label><input id="entrySlip" name="entrySlip" type="number" inputmode="decimal" min="0" step="any" value="0.02"></div>
+              <div class="field"><label for="exitSlip">決済成行スリッページ <small>%</small></label><input id="exitSlip" name="exitSlip" type="number" inputmode="decimal" min="0" step="any" value="0.02"></div>
+            </div>
+            <p class="hint">Fundingは支払い＋・受取−。確定済みは常に反映し、予測の受取は初期設定では利益に含めません。現在の料率とOracle価格が続く仮定です。確定済みと同じ決済回を予測回数へ重ねて含めないでください。</p>
+            <p class="hint">固定モードでは入力価格を約定価格として扱い、新規スリッページを加算しません。指値の試算ではその指値価格で新規約定する仮定です。</p>
+            <p class="hint">通常の指値もTakerになる場合があります。Maker想定はPost-onlyを選択。個人の割引・リベートは手数料率に反映してください。</p>
+          </div></details>
+          <details id="manual-settings"><summary>市場データ・銘柄仕様を手動設定</summary><div class="details-body">
+            <p class="hint">API未接続時の計算用です。取得済み銘柄の仕様は自動で反映されます。</p>
+            <div class="grid-fields">
+              <div class="field"><label for="mark">現在のMark価格 <small>USDC</small></label><input id="mark" name="mark" type="number" inputmode="decimal" min="0" step="any" value="60000"></div>
+              <div class="field"><label for="oracle">Oracle価格 <small>USDC</small></label><input id="oracle" name="oracle" type="number" inputmode="decimal" min="0" step="any" value="60000"></div>
+              <div class="field"><label for="szDecimals">数量の小数桁数</label><input id="szDecimals" name="szDecimals" type="number" inputmode="numeric" min="0" max="6" step="1" value="5"></div>
+              <div class="field"><label for="maxLeverage">銘柄の最大レバレッジ</label><input id="maxLeverage" name="maxLeverage" type="number" inputmode="numeric" min="1" max="100" step="1" value="40"></div>
+            </div><p class="hint">手動仕様では建玉額別の上限を取得できません。取引画面で別途確認してください。</p>
+          </div></details>
+        </form>
+      </section>
+      <div class="result-column">
+        <section class="panel results" aria-labelledby="result-title">
+          <h2 id="result-title"><span>02</span> 利確シミュレーション</h2>
+          <div id="calculation-error" class="alert error" role="alert" hidden></div>
+          <div id="result-content">
+            <div class="hero-result"><span>最低利確価格 <small>USDC</small></span><output id="target-price">—</output><p id="target-description">目標純利益を満たす方向へ価格を丸めます</p><div class="roe-result"><span>目標価格でのROE <small>費用前</small></span><output id="target-roe">—</output></div></div>
+            <div class="net-result"><div><span>コスト控除後の純利益</span><strong id="net-profit">—</strong></div><div><span>証拠金比の純利益率</span><strong id="net-roe">—</strong></div><div><span>口座全体の純利益率</span><strong id="account-roi">—</strong></div></div>
+            <dl class="breakdown"><div><dt>価格差による損益 <small>スリッページ前</small></dt><dd id="gross">—</dd></div><div><dt>エントリー手数料</dt><dd id="entry-fee">—</dd></div><div><dt>決済手数料</dt><dd id="exit-fee">—</dd></div><div><dt>Funding合計 <small>＋支払 / −受取</small></dt><dd id="funding-cost">—</dd></div><div><dt>うち確定済みFunding</dt><dd id="confirmed-funding">—</dd></div><div><dt>予測Funding <small>受取を含む参考値</small></dt><dd id="predicted-funding">—</dd></div><div><dt>往復スリッページ</dt><dd id="slippage-cost">—</dd></div><div><dt>その他コスト</dt><dd id="other-cost">—</dd></div><div class="total-line"><dt>損益分岐価格 <small>USDC</small></dt><dd id="break-even">—</dd></div></dl>
+            <div class="current-result"><div><span>現在のROE <small>Mark基準・費用前</small></span><strong id="current-roe">—</strong></div><div><span>現在価格で決済した純損益 <small>想定Funding込</small></span><strong id="current-net">—</strong></div></div>
+            <div class="copy-row"><button type="button" id="copy-result" class="quiet">計算結果をコピー</button><span id="copy-status" class="hint" role="status"></span></div>
+          </div>
+        </section>
+        <section class="panel margin-panel"><h2><span>03</span> 資金・市場の確認</h2><dl class="breakdown"><div><dt>エントリー建玉総額</dt><dd id="notional">—</dd></div><div><dt>エントリー時証拠金 <small>ROE分母</small></dt><dd id="entry-margin">—</dd></div><div><dt>現在の必要証拠金 <small>Mark基準</small></dt><dd id="required-margin">—</dd></div><div><dt>証拠金使用率</dt><dd id="margin-usage">—</dd></div><div><dt>利用可能資金 <small>概算</small></dt><dd id="available">—</dd></div></dl><div class="usage-track"><div id="usage-bar"></div></div><ul id="warnings" class="warnings" aria-live="polite"></ul><p class="hint">単一ポジションの概算。利用可能資金は口座資金からMark基準の証拠金・新規手数料・新規スリッページを控除。他の建玉、未実現損益、維持証拠金や出金制限は反映しません。</p><details><summary>公開市場データの詳細</summary><dl class="breakdown"><div><dt>Mid価格</dt><dd id="market-mid">—</dd></div><div><dt>Oracle価格</dt><dd id="market-oracle">—</dd></div><div><dt>24h取引高 <small>USDC</small></dt><dd id="market-volume">—</dd></div><div><dt>Open Interest <small>数量</small></dt><dd id="market-oi">—</dd></div><div><dt>クロスマージン</dt><dd id="market-cross">未確認</dd></div></dl><p class="hint" id="market-tiers">建玉額別制限：未取得</p></details></section>
+      </div>
+    </div>
+    <footer><p>Hyperliquid公式とは独立した計算ツールです。実際の約定・Funding・ROE表示とは差が生じます。価格到達時の約定や利益を保証するものではありません。</p><p>標準Perps・単一ポジション専用。HIP-3・現物・Portfolio Margin・清算価格は対象外。</p><nav><a href="https://hyperliquid.gitbook.io/hyperliquid-docs/trading/fees" target="_blank" rel="noopener noreferrer">手数料仕様 ↗</a><a href="https://hyperliquid.gitbook.io/hyperliquid-docs/trading/funding" target="_blank" rel="noopener noreferrer">Funding仕様 ↗</a><button id="clear-storage" type="button" class="text-button">端末の保存データを消去</button></nav><p id="storage-note" class="hint" role="status"></p><p class="hint">iPhone：Safariの共有メニュー →「ホーム画面に追加」でアプリとして起動できます。オフラインでも手動計算できます。</p></footer>
+  </main>
+</body>
+</html>

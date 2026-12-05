@@ -1,0 +1,2 @@
+# Keep upstream vendored files intact, including their CRLF line endings.
+site/vendor/* -whitespace
